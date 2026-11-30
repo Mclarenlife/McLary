@@ -12,6 +12,7 @@ import { AmbientMusic, prepareSceneAudio } from "./ambient-music.js";
 import { waterVeil } from "./water-veil.js";
 import { mountLoadingGame } from "./loading-game.js";
 import { StartupProgress, yieldToBrowser } from "./startup-progress.js";
+import { bindWorkRegistration } from "./work-registration.js";
 
 let timeControl;
 let scene;
@@ -529,6 +530,11 @@ function enter(withSound = false) {
   document.querySelector("footer").inert = false;
 }
 shell();
+bindWorkRegistration(document.querySelector("footer.bottom"), () => ({
+  visible: entered && page() === "work" && !menuOpen && !navigation?.isActive(),
+  motion: galleryMotion,
+  stage: workSurface?.querySelector(".work-stage"),
+}));
 timeControl = bindTimeControl(
   (mode) => scene?.setTimeMode(mode),
   (action) => audio?.playUI(action),

@@ -5,3 +5,6 @@ build/
 *.log
 design/seabed/*.blend1
 design/seabed/*.png
+
+tests/browser/test-results/
+tests/browser/playwright-report/
