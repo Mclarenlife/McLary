@@ -21,7 +21,7 @@ export const projects = [
     color: "#e8e8e2",
     image: "/covers/collection.webp",
     url: "/collection/",
-    subtitle: "Four apps. One creative collection.",
+    subtitle: "四款独立应用，汇集创作灵感",
     description: "A playful collection of Texite, Paperead, Chartelis and Zipite. Explore independent tools for writing, reading and working with your own files.",
   },
   {
@@ -32,7 +32,7 @@ export const projects = [
     color: "#f6f5ef",
     image: "/covers/texite.webp",
     url: "/texite/",
-    subtitle: "A quieter space for writing",
+    subtitle: "专注写作，从容排版",
     description: "An interactive product website for a local-first LaTeX editor. Explore writing, typesetting and revision through a hands-on workspace demo.",
   },
   {
@@ -43,7 +43,7 @@ export const projects = [
     color: "#eae6db",
     image: "/covers/files-archive.webp",
     url: "/files/",
-    subtitle: "Interactive learning archive",
+    subtitle: "探索知识与灵感的互动档案",
     description: "A personal archive of photography, color, racing and flight. Fifteen tactile folders turn curiosity into an interactive reading experience.",
   },
   {
@@ -54,7 +54,7 @@ export const projects = [
     color: "#efeee9",
     image: "/covers/bw-toolbox.webp",
     url: "/bw/",
-    subtitle: "A playful browser-based toolkit",
+    subtitle: "轻松处理文件的浏览器工具箱",
     description: "Fourteen local file tools, one expressive workspace. Fluid typography and a changing color palette bring image editing, conversion and PDF tools together in the browser.",
   },
 ];
