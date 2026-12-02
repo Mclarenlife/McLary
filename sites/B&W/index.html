@@ -4,12 +4,12 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>文件工具箱 — 压缩 · 转换 · PDF 转图</title>
-<meta name="description" content="十四个纯本地工具：图片压缩与格式转换、PDF 转图片与图片转 PDF、裁剪旋转、调色、加字、加边框。全部在浏览器里跑完，文件不上传。" />
+<meta name="description" content="十四个纯本地工具：图片压缩与格式转换、PDF 转图片与图片转 PDF、裁剪旋转、调色、加字、PDF 压缩。全部在浏览器里跑完，文件不上传。" />
 
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Noto+Sans+SC:wght@300;400;500;700&family=Rubik:wght@300..900&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="css/style.css" />
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Noto+Sans+SC:wght@300;400;500;700&family=Rubik:wght@300..900&display=swap" media="(min-width: 992px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)" rel="stylesheet" />
+<link rel="stylesheet" href="css/style.css?v=20261202-pdf" />
 <link rel="stylesheet" href="css/poster.css" />
 </head>
 
@@ -186,7 +186,7 @@
         <button class="index-row" data-tool="format" data-theme="2" data-cursor="打开">
           <span class="index-num num">02</span>
           <span class="index-name">格式转换</span>
-          <span class="index-meta">PNG · JPG · WebP</span>
+          <span class="index-meta">SVG · PNG · JPG · WebP</span>
           <span class="index-go">→</span>
         </button>
         <button class="index-row" data-tool="pdf" data-theme="3" data-cursor="打开">
@@ -255,10 +255,10 @@
           <span class="index-meta">位置 · 平铺</span>
           <span class="index-go">→</span>
         </button>
-        <button class="index-row" data-tool="border" data-theme="14" data-cursor="打开">
+        <button class="index-row" data-tool="pdfcompress" data-theme="14" data-cursor="打开">
           <span class="index-num num">14</span>
-          <span class="index-name">添加边框</span>
-          <span class="index-meta">留白 · 内描边</span>
+          <span class="index-name">PDF 压缩</span>
+          <span class="index-meta">保留文字 · 扫描件</span>
           <span class="index-go">→</span>
         </button>
       </div>
@@ -311,10 +311,9 @@
 
 <!-- One colour well for each tool, arranged as a palette. -->
 <div class="palette" data-palette>
-  <div class="palette-panel" id="palette-panel" role="dialog" aria-modal="true" aria-labelledby="palette-title" aria-hidden="true" inert data-lenis-prevent>
+  <div class="palette-panel" id="palette-panel" role="dialog" aria-modal="true" aria-label="工具调色盘" aria-hidden="true" inert data-lenis-prevent>
     <div class="palette-inner">
       <div class="palette-topbar">
-        <span class="palette-brand">文件工具箱<span class="palette-brand-divider" aria-hidden="true">/</span><span class="palette-eyebrow">PALETTE — 15</span></span>
         <button type="button" class="palette-close" data-palette-close aria-label="关闭调色盘" data-cursor="关闭"><span aria-hidden="true">×</span></button>
       </div>
       <div class="palette-grid">
@@ -374,15 +373,11 @@
           <span class="chip-swatch" aria-hidden="true"></span>
           <span class="chip-label"><span class="chip-number" aria-hidden="true">13</span><span class="chip-name">文字水印</span></span>
         </button>
-        <button type="button" class="palette-chip" data-theme="14" data-tool="border" data-cursor="打开">
+        <button type="button" class="palette-chip" data-theme="14" data-tool="pdfcompress" data-cursor="打开">
           <span class="chip-swatch" aria-hidden="true"></span>
-          <span class="chip-label"><span class="chip-number" aria-hidden="true">14</span><span class="chip-name">添加边框</span></span>
+          <span class="chip-label"><span class="chip-number" aria-hidden="true">14</span><span class="chip-name">PDF 压缩</span></span>
         </button>
       </div>
-      <footer class="palette-footer">
-        <h2 id="palette-title">工具调色盘</h2>
-        <p class="palette-caption">每一种颜色，一个工具。<small>本地处理 · 无需上传</small></p>
-      </footer>
     </div>
   </div>
   <button class="palette-toggle" type="button" data-palette-toggle data-cursor="调色盘" aria-expanded="false" aria-controls="palette-panel" aria-label="打开调色盘">
@@ -391,14 +386,9 @@
   <div class="palette-veil" data-palette-veil aria-hidden="true"></div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/SplitText.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/CustomEase.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/lenis@1.3.21/dist/lenis.min.js"></script>
-<script src="js/fluid.js"></script>
-<script src="js/poster.js"></script>
-<script src="js/tools.js"></script>
-<script src="js/main.js"></script>
+<script defer src="js/vendor/gsap.min.js"></script>
+<script defer src="js/vendor/CustomEase.min.js"></script>
+<script defer src="js/tools.js?v=20261202-pdf"></script>
+<script defer src="js/boot.js?v=20261025-palette"></script>
 </body>
 </html>

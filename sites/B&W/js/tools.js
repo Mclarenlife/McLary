@@ -53,6 +53,46 @@
     });
   }
 
+  function isSvgFile(file) {
+    return /\.svg$/i.test(file.name) || /^image\/svg\+xml(?:;|$)/i.test(file.type);
+  }
+
+  function formatFileToImage(file) {
+    if (!isSvgFile(file)) return fileToImage(file);
+    return file.text().then(function (text) {
+      var doc = new DOMParser().parseFromString(text, 'image/svg+xml');
+      var svg = doc.documentElement;
+      var ns = 'http://www.w3.org/2000/svg';
+      if (doc.querySelector('parsererror') || svg.localName !== 'svg' ||
+          (svg.namespaceURI && svg.namespaceURI !== ns)) {
+        throw new Error('无效的 SVG：' + file.name);
+      }
+      svg.setAttribute('xmlns', ns);
+
+      // A responsive SVG may only declare a viewBox. Use its coordinate size
+      // instead of the browser's default 300 × 150 image viewport.
+      var box = (svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+      if (box.length === 4 && box.every(Number.isFinite) && box[2] > 0 && box[3] > 0) {
+        var units = { '': 1, px: 1, in: 96, cm: 96 / 2.54, mm: 96 / 25.4, pt: 96 / 72, pc: 16 };
+        var length = function (value) {
+          var m = (value || '').trim().match(/^([+]?(?:\d+\.?\d*|\.\d+))(px|in|cm|mm|pt|pc)?$/i);
+          return m ? Number(m[1]) * units[(m[2] || '').toLowerCase()] : 0;
+        };
+        var w = length(svg.getAttribute('width'));
+        var h = length(svg.getAttribute('height'));
+        if (!w && !h) { w = box[2]; h = box[3]; }
+        else if (!w) w = h * box[2] / box[3];
+        else if (!h) h = w * box[3] / box[2];
+        svg.setAttribute('width', String(w));
+        svg.setAttribute('height', String(h));
+      }
+
+      // Decode in an Image, never insert imported SVG into the page DOM.
+      var source = new XMLSerializer().serializeToString(svg);
+      return fileToImage(new File([source], file.name, { type: 'image/svg+xml' }));
+    });
+  }
+
   function toBlob(canvas, type, quality) {
     return new Promise(function (res) {
       var done = function (b) { res(b || null); };
@@ -284,6 +324,18 @@
     return pdfPromise;
   }
 
+  var compressorPromise = null;
+  function loadPdfCompressor() {
+    if (!compressorPromise) compressorPromise = new Promise(function (resolve, reject) {
+      var script = document.createElement('script');
+      script.src = 'js/pdf-compress.js?v=20261202-pdf';
+      script.onload = function () { resolve(window.PdfCompressor); };
+      script.onerror = function () { script.remove(); reject(new Error('PDF 压缩组件加载失败，请重试')); };
+      document.head.appendChild(script);
+    }).catch(function (error) { compressorPromise = null; throw error; });
+    return compressorPromise;
+  }
+
   /* =================================================================== TOOLS */
 
   /* 00 — the site itself, not a tool. Its panel is an introduction.
@@ -296,7 +348,7 @@
     fields: [],
     lines: [],
     body: [
-      '压缩、转码、裁剪、旋转、调色、遮罩、模糊、拼图、拼 PDF、加字、加边框 —— 用到的都是 Canvas、File 和浏览器自带的能力。文件从你手里进去，处理完回到你手里，中间不经过任何第三方。',
+      '压缩、转码、裁剪、旋转、调色、遮罩、模糊、拼图、拼 PDF、加字、PDF 压缩 —— 用到的是浏览器与本地处理组件。文件从你手里进去，处理完回到你手里，中间不经过任何第三方。',
       '关掉这个页面，什么都不会被留下：没有上传队列，没有账号，也不需要等待。'
     ],
     promise: ['不追踪', '不注册', '不联网', '不留缓存']
@@ -406,11 +458,12 @@
     format: {
       id: 'format', theme: '2', index: '02',
       title: '图片格式转换',
-      desc: '在 PNG / JPEG / WebP 之间互转，保持原始尺寸，支持批量处理。',
+      desc: '支持导入 SVG、PNG、JPEG、WebP 等图片，转换为 PNG / JPEG / WebP，支持批量处理。',
       accept: 'image/*',
-      acceptAttr: IMG_ACCEPT,
+      acceptAttr: IMG_ACCEPT + ',.svg,image/svg+xml',
+      allowSvg: true,
       dropTitle: '拖入图片',
-      dropSub: IMG_HINT,
+      dropSub: '或点击选择 · 支持 SVG / JPG / PNG / WebP / BMP / GIF',
       runLabel: '开始转换',
       fields: [
         { type: 'seg', key: 'format', label: '目标格式', value: 'image/webp',
@@ -420,7 +473,7 @@
           offWhen: { key: 'format', values: ['image/png'] },
           offNote: 'PNG 为无损格式，此项不生效' },
         { type: 'switch', key: 'flatten', label: '为透明区域填白', value: false,
-          note: '转成 JPEG 时透明处会变黑，勾上则填白底' },
+          note: 'JPEG 自动填充白底；PNG / WebP 可保留透明背景' },
         { type: 'range', key: 'maxW', label: '最大宽度', min: 0, max: 8000, step: 80, value: 0,
           fmt: function (v) { return v ? v + ' px' : '原始尺寸'; } }
       ],
@@ -429,7 +482,7 @@
         var maxW = parseInt(ctx.opts.maxW, 10) || 0;
         var bg = ctx.opts.flatten ? '#ffffff' : (f === 'image/jpeg' ? '#ffffff' : null);
         return ctx.each(function (file) {
-          return fileToImage(file).then(function (img) {
+          return formatFileToImage(file).then(function (img) {
             var d = fitWidth(img, maxW);
             return toBlob(renderTo(img, d.w, d.h, bg), f, q);
           }).then(function (blob) {
@@ -1023,49 +1076,33 @@
       }
     },
 
-    /* ----------------------------------------------------------- 14 border */
-    border: {
-      id: 'border', theme: '14', index: '14',
-      title: '添加边框',
-      desc: '在图外面留一圈白边或彩边，或者沿着图的内沿描一道。发图前统一一下边距用得上。',
-      accept: 'image/*',
-      acceptAttr: IMG_ACCEPT,
-      dropTitle: '拖入图片',
-      dropSub: IMG_HINT,
-      runLabel: '开始加边',
+    /* ------------------------------------------------------ 14 pdfcompress */
+    pdfcompress: {
+      id: 'pdfcompress', theme: '14', index: '14',
+      title: 'PDF 压缩',
+      desc: '精简 PDF 体积，或为扫描件重新压缩画面。文件只在本机处理，压缩后不会比原文件更大。',
+      accept: 'application/pdf,.pdf', acceptAttr: '.pdf,application/pdf',
+      dropTitle: '拖入 PDF',
+      dropSub: '或点击选择 · 可批量处理 · 单个不超过 100 MB',
+      runLabel: '开始压缩',
       fields: [
-        { type: 'range', key: 'w', label: '边框宽度', min: 0, max: 200, step: 2, value: 24,
-          fmt: function (v) { return v + ' px'; } },
-        { type: 'switch', key: 'inner', label: '沿内沿描边', value: false,
-          note: '描在图片内侧，成品尺寸不变；关闭时是往外留白，图片会变大' },
-        { type: 'menu', key: 'ink', label: '边框颜色', value: 'white',
-          options: [['white', '白色'], ['black', '黑色'], ['grey', '浅灰'], ['ink', '墨黑']] },
-        { type: 'seg', key: 'format', label: '输出格式', value: 'image/jpeg', options: FMT_SEG }
+        { type: 'seg', key: 'mode', label: '压缩方式', value: 'preserve',
+          options: [['preserve', '保留文字'], ['scan', '扫描件压缩']],
+          note: '保留文字：精简文件结构，保留可复制文字和矢量内容，已优化的 PDF 可能不会变小。扫描件压缩：将每页转为图片，文字将无法复制，链接和表单不再可交互。' },
+        { type: 'seg', key: 'dpi', label: '页面清晰度', value: '120',
+          options: [['96', '轻巧'], ['120', '均衡'], ['180', '清晰']],
+          onWhen: { key: 'mode', values: ['scan'] },
+          note: '保持原页面大小与方向；清晰度越低，文件通常越小' },
+        { type: 'range', key: 'quality', label: '图片质量', min: 30, max: 95, step: 5, value: 70,
+          fmt: function (v) { return v + '%'; },
+          onWhen: { key: 'mode', values: ['scan'] } }
       ],
       run: function (ctx) {
-        var o = ctx.opts;
-        var f = o.format;
-        var bw = Math.max(0, parseInt(o.w, 10) || 0);
-        var ink = { white: '#ffffff', black: '#000000', grey: '#e4e4e0', ink: '#16161a' }[o.ink] || '#ffffff';
-
-        return ctx.each(function (file) {
-          return fileToImage(file).then(function (img) {
-            var iw = img.naturalWidth, ih = img.naturalHeight;
-            var W = o.inner ? iw : iw + bw * 2;
-            var H = o.inner ? ih : ih + bw * 2;
-            var c = newCanvas(W, H);
-            var cx = ctx2d(c);
-            if (f === 'image/jpeg') { cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, W, H); }
-            cx.drawImage(img, o.inner ? 0 : bw, o.inner ? 0 : bw, iw, ih);
-            if (o.inner && bw > 0) {
-              cx.strokeStyle = ink;
-              cx.lineWidth = bw * 2;               /* half of it falls outside */
-              cx.strokeRect(0, 0, W, H);
-            }
-            return toBlob(c, f, 0.92);
-          }).then(function (blob) {
-            if (!blob) throw new Error('加边失败：' + file.name);
-            return { blob: blob, before: file.size, name: stem(file.name) + '-edge.' + (MIME_EXT[blob.type] || 'png') };
+        return loadPdfCompressor().then(function (compressor) {
+          return ctx.each(function (file) {
+            return compressor.compress(file, ctx.opts, ctx.progress).catch(function (error) {
+              return { error: file.name + '：' + error.message };
+            });
           });
         });
       }
@@ -1077,7 +1114,7 @@
 
   var ORDER = ['home', 'compress', 'format', 'pdf', 'resize', 'base64',
                'crop', 'rotate', 'adjust', 'round', 'blur', 'stitch',
-               'imgpdf', 'watermark', 'border'];
+               'imgpdf', 'watermark', 'pdfcompress'];
   var DEFAULT_ID = 'home';
   /* the "07 / 15" counter reads off the list instead of a literal, so adding
      a tool cannot leave the page claiming a number that no longer exists */
@@ -1285,7 +1322,9 @@
     tool.fields.forEach(function (f) {
       var w = opts.querySelector('[data-key="' + f.key + '"]');
       if (!w) return;
-      w.classList.toggle('is-off', !fieldEnabled(f, s));
+      var enabled = fieldEnabled(f, s);
+      w.classList.toggle('is-off', !enabled);
+      w.querySelectorAll('input, button, select').forEach(function (control) { control.disabled = !enabled; });
       /* a state-dependent offNote has to be re-read on every state change —
          it is the sentence that says WHY the control went grey, and with more
          than one condition behind it, yesterday's reason is today's lie */
@@ -1372,6 +1411,7 @@
     var bar = el('div', 't-bar');
     var run = el('button', 't-btn', tool.runLabel);
     run.type = 'button';
+    run.disabled = !!s.running;
     run.addEventListener('click', function () {
       if (tool.custom && s.opts.mode === 'decode') decodeBase64(tool, s);
       else if (tool.custom) encodeNow(tool, s);
@@ -1380,6 +1420,7 @@
     var clr = el('button', 't-btn t-btn-ghost', '清空');
     clr.type = 'button';
     clr.addEventListener('click', function () {
+      if (s.running) { flash('正在处理，请稍候'); return; }
       s.files = []; s.results = []; s.dataUrl = null; s.decoded = null; s.b64Input = '';
       releaseUrls(s);
       paintQueue(tool, s);
@@ -1388,6 +1429,7 @@
       if (s.panel) paintBase64Panel(tool, s);
     });
     var stats = el('span', 'micro t-stats');
+    if (s.running) stats.textContent = '处理中…';
     s.stats = stats;
     s.runBtn = run;
     bar.appendChild(run); bar.appendChild(clr); bar.appendChild(stats);
@@ -1527,12 +1569,13 @@
 
   /* ------------------------------------------------------------- queue ui */
   function addFiles(tool, s, list) {
+    if (s.running) { flash('正在处理，请稍候再添加文件'); return; }
     var arr = Array.prototype.slice.call(list || []);
     if (!arr.length) return;
     arr.forEach(function (f) {
       if (tool.accept && tool.accept !== '*/*') {
         var ok = tool.accept === 'image/*'
-          ? /^image\//.test(f.type)
+          ? (/^image\//.test(f.type) || (tool.allowSvg && isSvgFile(f)))
           : (f.type === tool.accept.split(',')[0] || /\.pdf$/i.test(f.name));
         if (!ok) return;
       }
@@ -1558,6 +1601,7 @@
       x.type = 'button';
       x.setAttribute('aria-label', '移除 ' + f.name);
       x.addEventListener('click', function () {
+        if (s.running) return;
         s.files.splice(i, 1);
         s.dataUrl = null;
         paintQueue(tool, s);
@@ -1581,6 +1625,10 @@
       im.alt = '';
       t.appendChild(im);
     }
+    if (r.blob && r.blob.type === 'application/pdf') {
+      t.classList.add('t-out-pdf');
+      t.textContent = 'PDF';
+    }
     var m = el('div', 't-out-meta');
     m.appendChild(el('span', 'p1 t-out-name', r.name));
     var sz = el('span', 'micro t-out-save');
@@ -1592,6 +1640,7 @@
     }
     m.appendChild(sz);
     a.appendChild(t); a.appendChild(m);
+    if (r.note) a.appendChild(el('p', 'micro t-note', r.note));
     return a;
   }
 
@@ -1608,6 +1657,7 @@
   /* ------------------------------------------------------------------ run */
   function collect(acc, r) {
     if (!r) return;
+    if (r.error) { acc.push(r); return; }
     // one file can yield many results (PDF -> one image per page)
     if (Object.prototype.toString.call(r) === '[object Array]') {
       r.forEach(function (x) { if (x && x.blob) acc.push(x); });
@@ -1617,6 +1667,7 @@
   }
 
   function doRun(tool, s) {
+    if (s.running) return;
     if (!s.files.length) { flash('先添加至少一个文件'); return; }
     var btn = s.runBtn;
     var results = stage.querySelector('.t-results');
@@ -1627,12 +1678,15 @@
     if (btn) btn.disabled = true;
     if (s.stats) s.stats.textContent = '处理中…';
 
+    s.running = true;
+    var files = s.files.slice();
     var acc = [];
     var ctx = {
-      opts: s.opts,
+      opts: Object.assign({}, s.opts),
+      progress: function (message) { if (s.stats) s.stats.textContent = message; },
       /* per-file: the workhorse */
       each: function (fn) {
-        return s.files.reduce(function (chain, file, i) {
+        return files.reduce(function (chain, file, i) {
           return chain.then(function () {
             if (s.stats) s.stats.textContent = '处理中… ' + (i + 1) + ' / ' + s.files.length;
             return Promise.resolve(fn(file, i)).then(function (r) { collect(acc, r); });
@@ -1647,10 +1701,11 @@
       }
     };
 
-    tool.run(ctx).then(function () {
+    Promise.resolve().then(function () { return tool.run(ctx); }).then(function () {
       return acc;
     }).then(function (outs) {
-      s.results = outs.map(function (r) {
+      var errors = outs.filter(function (r) { return r.error; });
+      s.results = outs.filter(function (r) { return r.blob; }).map(function (r) {
         var url = URL.createObjectURL(r.blob);
         s.urls.push(url);
         return {
@@ -1659,13 +1714,16 @@
           size: r.blob.size,
           url: url,
           before: r.before,
+          note: r.note,
           thumb: /^image\//.test(r.blob.type) ? url : null
         };
       });
-      paintResults(s);
+      if (current === tool.id) paintResults(s);
       if (btn) btn.disabled = false;
       if (s.stats) {
-        var inBytes = s.files.reduce(function (a, f) { return a + f.size; }, 0);
+        var inBytes = errors.length
+          ? s.results.reduce(function (a, r) { return a + (r.before || 0); }, 0)
+          : files.reduce(function (a, f) { return a + f.size; }, 0);
         var outBytes = s.results.reduce(function (a, r) { return a + r.size; }, 0);
         if (inBytes && outBytes && inBytes !== outBytes) {
           var d = (inBytes - outBytes) / inBytes * 100;
@@ -1673,11 +1731,16 @@
             fmtBytes(outBytes) + ' · ' + (d >= 0 ? '节省 ' : '增加 ') + Math.abs(d).toFixed(0) + '%';
         } else {
           s.stats.textContent = s.results.length + ' 个文件已完成';
+          if (s.results.some(function (r) { return r.note; })) s.stats.textContent += ' · 已保留原文件';
         }
+        if (errors.length) s.stats.textContent += ' · ' + errors.map(function (r) { return r.error; }).join('；');
       }
     }).catch(function (e) {
       if (btn) btn.disabled = false;
       if (s.stats) s.stats.textContent = '出错了：' + (e && e.message ? e.message : e);
+    }).finally(function () {
+      s.running = false;
+      if (s.runBtn) s.runBtn.disabled = false;
     });
   }
 
