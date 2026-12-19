@@ -90,7 +90,8 @@ class BubbleTrail {
   }
   update(delta) {
     const ctx = this.context;
-    if (this.canvas.hidden || !ctx) return;
+    // The last live frame clears the canvas before removing expired bubbles.
+    if (this.canvas.hidden || !ctx || !this.items.length) return;
     ctx.clearRect(0, 0, this.width, this.height);
     for (let i = this.items.length - 1; i >= 0; i--) {
       const b = this.items[i];

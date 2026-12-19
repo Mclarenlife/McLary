@@ -35,18 +35,21 @@ export function globeOrientation(lat, lon) {
       ),
     );
 }
-export function orbitPose(angle) {
-  const offset = new THREE.Vector3(
+const orbitOrigin = new THREE.Vector3();
+function createPose() {
+  return { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
+}
+export function orbitPose(angle, pose = createPose(), matrix = new THREE.Matrix4()) {
+  const offset = pose.position.set(
     Math.cos(angle),
     -Math.sin(angle) * 0.24,
     Math.sin(angle),
   )
     .normalize()
     .multiplyScalar(ORBIT_RADIUS);
-  const quaternion = new THREE.Quaternion().setFromRotationMatrix(
-    new THREE.Matrix4().lookAt(offset, new THREE.Vector3(), orbitUp),
-  );
-  return { position: offset.add(center), quaternion };
+  pose.quaternion.setFromRotationMatrix(matrix.lookAt(offset, orbitOrigin, orbitUp));
+  offset.add(center);
+  return pose;
 }
 export function regionMagnification(region) {
   // Fit the full region inside the fixed sphere, including very small coastlines.
@@ -64,6 +67,10 @@ export class PhotoGlobe {
     this.selected = "all";
     this.zoom = { value: 0 };
     this.photoCards = [];
+    this.cardPose = createPose();
+    this.cardMatrix = new THREE.Matrix4();
+    this.approach = new THREE.Vector3();
+    this.front = new THREE.Quaternion();
     this.regions = new Map();
     this.ready = false;
     this.material = createGlobeMaterial();
@@ -378,6 +385,9 @@ export class PhotoGlobe {
     this.hovered = id;
     this.hoverAnchor = null;
   }
+  advanceOrbit(delta, motion) {
+    if (this.ready && !this.hovered) this.orbitAngle += delta * 0.115 * motion;
+  }
   update(time, camera, motion, dragOffset = 0, delta = 1 / 60) {
     this.decor.update(time, motion);
     if (!this.ready) return;
@@ -405,11 +415,13 @@ export class PhotoGlobe {
       if (hit) this.setHover(hit);
       else if (!insideAnchor) this.setHover(null);
     }
-    if (!this.hovered) this.orbitAngle += delta * 0.115 * motion;
+    this.advanceOrbit(delta, motion);
     const response = motion ? 1 - Math.exp(-7 * delta) : 1;
     this.photoCards.forEach((card, i) => {
       const pose = orbitPose(
         this.orbitAngle + (i * Math.PI * 2) / this.photoCards.length,
+        this.cardPose,
+        this.cardMatrix,
       );
       const targetHover = card.userData.photo.id === this.hovered ? 1 : 0;
       if (targetHover && !this.hoverAnchor)
@@ -420,12 +432,14 @@ export class PhotoGlobe {
         response,
       );
       const h = card.userData.hover;
-      const approach = camera.position.clone().sub(pose.position).normalize();
-      card.position.copy(pose.position).addScaledVector(approach, h * 1.65);
-      const front = new THREE.Quaternion().setFromRotationMatrix(
-        new THREE.Matrix4().lookAt(camera.position, card.position, camera.up),
-      );
-      card.quaternion.copy(pose.quaternion).slerp(front, h);
+      card.position.copy(pose.position);
+      card.quaternion.copy(pose.quaternion);
+      if (h > 0) {
+        this.approach.subVectors(camera.position, pose.position).normalize();
+        card.position.addScaledVector(this.approach, h * 1.65);
+        this.front.setFromRotationMatrix(this.cardMatrix.lookAt(camera.position, card.position, camera.up));
+        card.quaternion.slerp(this.front, h);
+      }
       const scale =
         card.userData.visibility * (1 + h * 0.85) * (this.flightReveal ?? 1);
       card.scale.setScalar(scale);

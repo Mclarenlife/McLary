@@ -29,8 +29,8 @@ const canvasTexture = (canvas) => {
 };
 
 // A single cloth surface keeps the ink attached to the sail as it breathes.
-function sailPoint(u, v, time = 0) {
-  return new THREE.Vector3(
+function sailPoint(u, v, time, out) {
+  return out.set(
     -0.7 + u * (1 - v) * 2.95,
     0.94 + v * 3.7,
     Math.sin(u * Math.PI) *
@@ -221,6 +221,7 @@ export class OceanScene {
     );
     const sailUV = this.sail.geometry.attributes.uv;
     this.sailCoordinates = sailUV.clone();
+    this.sailPoint = new THREE.Vector3();
     for (let i = 0; i < sailUV.count; i++) {
       sailUV.setX(i, sailUV.getX(i) * (1 - sailUV.getY(i)));
     }
@@ -333,7 +334,7 @@ export class OceanScene {
     const positions = this.sail.geometry.attributes.position,
       uv = this.sailCoordinates;
     for (let i = 0; i < positions.count; i++) {
-      const p = sailPoint(uv.getX(i), uv.getY(i), time * motion);
+      const p = sailPoint(uv.getX(i), uv.getY(i), time * motion, this.sailPoint);
       positions.setXYZ(i, p.x, p.y, p.z);
     }
     positions.needsUpdate = true;
@@ -344,19 +345,16 @@ export class OceanScene {
 
   emailBounds(camera, width, height) {
     this.boat.updateWorldMatrix(true, true);
-    const points = [
-      [0.03, 0.14],
-      [0.97, 0.14],
-      [0.03, 0.29],
-      [0.97, 0.29],
-    ].map(([u, v]) => this.sail.localToWorld(sailPoint(u, v)).project(camera));
-    const xs = points.map((p) => ((p.x + 1) * width) / 2),
-      ys = points.map((p) => ((1 - p.y) * height) / 2);
-    return {
-      x: Math.min(...xs),
-      y: Math.min(...ys),
-      width: Math.max(...xs) - Math.min(...xs),
-      height: Math.max(...ys) - Math.min(...ys),
-    };
+    let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+    for (let i = 0; i < 4; i++) {
+      const p = sailPoint(i % 2 ? 0.97 : 0.03, i < 2 ? 0.14 : 0.29, 0, this.sailPoint);
+      p.applyMatrix4(this.sail.matrixWorld).project(camera);
+      const x = ((p.x + 1) * width) / 2, y = ((1 - p.y) * height) / 2;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+    }
+    return { x: left, y: top, width: right - left, height: bottom - top };
   }
 }

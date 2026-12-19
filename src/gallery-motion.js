@@ -154,6 +154,7 @@ export class GalleryMotion {
   constructor(grid, onSelect, entry = { value: 0 }, onProgress = () => {}) {
     this.grid = grid;
     this.stage = grid.closest(".work-stage");
+    this.dialog = document.querySelector("dialog");
     this.onSelect = onSelect;
     this.entry = entry;
     this.onProgress = onProgress;
@@ -494,15 +495,19 @@ export class GalleryMotion {
   }
   enterForRoute() {
     this.filterTimeline = gsap
-      .timeline({
-        onComplete: () => {
-          this.filtering = false;
-          this.current = this.target = 0;
-          this.stage.setAttribute("aria-busy", "false");
-        },
-      })
+      .timeline({ onComplete: () => this.finishEntry() })
       .to(this.filterFlight, { value: 0, duration: 1.45, ease: "power3.out" });
     return this.filterTimeline;
+  }
+
+  finishEntry() {
+    this.filtering = false;
+    this.current = this.target = 0;
+    this.stage.setAttribute("aria-busy", "false");
+    // Route and filter arrivals both accept input. Keep only the latest choice.
+    const pending = this.pendingCards;
+    this.pendingCards = null;
+    if (pending) this.switchCards(pending);
   }
 
   switchCards(commit) {
@@ -515,14 +520,7 @@ export class GalleryMotion {
     this.filtering = true;
     this.stage.setAttribute("aria-busy", "true");
     this.filterFlight.value = this.current;
-    this.filterTimeline = gsap.timeline({
-      onComplete: () => {
-        this.filtering = false;
-        this.current = this.target = 0;
-        this.stage.setAttribute("aria-busy", "false");
-        if (this.pendingCards) this.switchCards(this.pendingCards);
-      },
-    });
+    this.filterTimeline = gsap.timeline({ onComplete: () => this.finishEntry() });
     this.filterTimeline.to(this.filterFlight, {
       value: this.contentHeight + this.start - this.minimum + 16,
       duration: 1.25,
@@ -561,7 +559,7 @@ export class GalleryMotion {
       !this.disposed &&
       !this.media.matches &&
       !this.grid.closest("[inert]") &&
-      !document.querySelector("dialog[open]") &&
+      !this.dialog.open &&
       Math.abs(this.entry.value) < 0.03
     );
   }
@@ -747,12 +745,10 @@ export class GalleryMotion {
       (!force && (!this.enabled || this.media.matches || document.hidden))
     )
       return;
-    const blocked =
-      this.grid.closest("[inert]") || document.querySelector("dialog[open]");
-    const finishProfile = profileFrame(this.renderer, "paper:list");
-    this.canvas.style.visibility = this.grid.closest("[inert]")
-      ? "hidden"
-      : "visible";
+    const hidden = !!this.grid.closest("[inert]");
+    const blocked = hidden || this.dialog.open;
+    const visibility = hidden ? "hidden" : "visible";
+    if (this.canvas.style.visibility !== visibility) this.canvas.style.visibility = visibility;
     const last = this.current;
     if (!blocked) {
       this.time += dt;
@@ -779,6 +775,11 @@ export class GalleryMotion {
       -this.pointer.x * 0.009,
     );
     this.mesh.position.y = -this.entry.value * this.height * 1.12;
+    if (hidden && !force) {
+      this.updateHover(dt);
+      return;
+    }
+    const finishProfile = profileFrame(this.renderer, "paper:list");
     const pos = this.geometry.attributes.position;
     const flutter =
       (this.mobile ? 0.6 : 1) + Math.min(Math.abs(this.speed) / 3000, 0.5);

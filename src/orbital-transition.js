@@ -79,7 +79,7 @@ export class OrbitalTransition {
     this.entering = entering;
     this.swap = swap;
     this.swapped = false;
-    if (!scene || !scene.photoGallery.ready) {
+    if (this.unavailable || !scene || !scene.photoGallery.ready) {
       this.commit();
       this.finish();
       return gsap.timeline();
@@ -101,7 +101,6 @@ export class OrbitalTransition {
       this.surfaceCamera.position.set(view.x, view.y, view.z);
       this.surfaceCamera.lookAt(view.tx, view.ty, view.tz);
     }
-    this.surfaceWaterColor = new THREE.Color("#5798a8");
     this.surfaceStart = this.surfaceCamera.position.clone();
     this.surfaceRotation = this.surfaceCamera.quaternion.clone();
     this.surfaceCamera.near = 0.1;
@@ -177,7 +176,7 @@ export class OrbitalTransition {
     this.scene.photoGallery.decor.group.visible = p > 0.48;
     this.scene.photoGallery.flightReveal = smooth(0.5, 0.8, p);
     if (import.meta.env?.DEV) this.app.dataset.flight = p.toFixed(2);
-    this.scene.render();
+    // PortfolioScene's animation loop draws the updated pose once per frame.
   }
   commit() {
     if (this.swapped) return;
@@ -274,7 +273,6 @@ export class OrbitalTransition {
     this.cancel();
     if (scene && destination) {
       scene.setPage(destination, true);
-      scene.render();
     }
     done?.();
   }

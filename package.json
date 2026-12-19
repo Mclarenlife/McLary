@@ -7,7 +7,11 @@
     "dev": "vite --host 127.0.0.1 --port 4173 --strictPort",
     "build": "vite build && node scripts/create-routes.mjs && node scripts/build-subsites.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 4173 --strictPort",
-    "check": "node scripts/check-build.mjs"
+    "check": "node scripts/check-build.mjs",
+    "test:logic": "node --test scripts/check-startup-progress.mjs scripts/check-work-scroll.mjs scripts/check-route-list.mjs scripts/check-gallery-departure.mjs scripts/check-day-cycle.mjs scripts/check-loading-game.mjs scripts/check-motion.mjs scripts/check-orbital.mjs scripts/check-ocean.mjs scripts/check-gallery.mjs scripts/check-underwater.mjs scripts/check-cover-hover.mjs scripts/check-render-performance.mjs",
+    "test:build": "pnpm check && node --test tests/build.test.mjs",
+    "test:e2e": "pnpm --dir tests/browser test",
+    "test": "pnpm test:logic && pnpm build && pnpm test:build && pnpm test:e2e"
   },
   "dependencies": {
     "@fontsource/cormorant-garamond": "^5.3.0",

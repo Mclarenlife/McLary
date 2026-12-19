@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { yieldToBrowser } from "./startup-progress.js";
-import manifest from "../public/earth/baked/manifest.json";
+import manifest from "../public/earth/baked/manifest.json" with { type: "json" };
 
 export function mapVariant(variants, limit) {
   const supported = variants.filter(

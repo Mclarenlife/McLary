@@ -17,10 +17,20 @@ for (const route of ["", "work/", "contact/", "gallery/", "collection/"])
 for (const file of files) {
   if (/\.(html|js|css)$/.test(file)) {
     const text = await fs.readFile(file, "utf8");
-    if (/unseen\.co|wp-content/i.test(text) || (/<iframe/i.test(text) && file !== path.join("build", "texite", "index.html")))
+    if (/unseen\.co|wp-content/i.test(text))
       issues.push(`Old-site reference: ${file}`);
+    for (const [frame] of text.matchAll(/<iframe\b[^>]*>/gi)) {
+      const source = frame.match(/\bsrc=["']([^"']+)["']/i)?.[1];
+      const demo = ["texite", "chartelis"].some(site =>
+        file === path.join("build", site, "index.html") &&
+        /^(?:\.\/)?workbench\/(?:index\.html)?(?:\?[^#]*)?$/.test(source) &&
+        files.includes(path.join("build", site, "workbench", "index.html")));
+      if (!demo) issues.push("Unexpected embedded page: " + file);
+    }
   }
-  if ((await fs.stat(file)).size > 25 * 1024 * 1024)
+  // Optional speech model is fetched only when the visitor enables voice control.
+  const limitMiB = file === path.join("build", "rift-timer", "assets", "speech", "cn-022.tar.gz") ? 45 : 25;
+  if ((await fs.stat(file)).size > limitMiB * 1024 * 1024)
     issues.push(`Oversized asset: ${file}`);
 }
 const html = await fs.readFile("build/index.html", "utf8");

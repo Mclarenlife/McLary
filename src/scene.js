@@ -154,7 +154,7 @@ export class PortfolioScene {
     this.scene.add(this.underwater.group);
     this.photoGallery = new PhotoGlobe();
     this.scene.add(this.photoGallery.group);
-    this.addParticles();
+    this.dialog = document.querySelector("dialog");
     this.resize = () => {
       renderBudget.refresh();
       this.day.setAspect(innerWidth / innerHeight);
@@ -260,8 +260,7 @@ export class PortfolioScene {
       this.dragging = false;
     });
     this.clock = new THREE.Timer();
-    this.render = this.render.bind(this);
-    this.renderer.setAnimationLoop(this.render);
+    this.renderer.setAnimationLoop(() => this.render());
     this.renderer.domElement.addEventListener("webglcontextlost", (e) => {
       e.preventDefault();
       container.classList.add("context-lost");
@@ -304,32 +303,6 @@ export class PortfolioScene {
       visitors.forEach((v, i) => (v.visible = visitorVisibility[i]));
     }
   }
-  box(size, position, material, parent = this.scene) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
-    m.position.set(...position);
-    m.castShadow = m.receiveShadow = true;
-    parent.add(m);
-    return m;
-  }
-  addParticles() {
-    const geo = new THREE.BufferGeometry(),
-      coords = new Float32Array(210 * 3);
-    for (let i = 0; i < coords.length; i++)
-      coords[i] =
-        (Math.sin(i * 51.72) * 0.5 + 0.5) * (i % 3 === 1 ? 12 : 36) -
-        (i % 3 === 1 ? 0 : 18);
-    geo.setAttribute("position", new THREE.BufferAttribute(coords, 3));
-    this.particles = new THREE.Points(
-      geo,
-      new THREE.PointsMaterial({
-        color: "#fffaf4",
-        size: 0.025,
-        transparent: true,
-        opacity: 0.65,
-      }),
-    );
-    this.scene.add(this.particles);
-  }
   setPage(page, immediate = false) {
     if (
       this.transitionTarget === page &&
@@ -359,7 +332,6 @@ export class PortfolioScene {
     this.underwater.setActive(page === "work");
     this.water.visible = !["work", "gallery"].includes(page);
     this.ocean.group.visible = oceanPage;
-    this.particles.visible = false;
     this.applyDayLighting(page);
     gsap.to(this.view, {
       ...target,
@@ -465,15 +437,11 @@ export class PortfolioScene {
       .multiplyScalar(0.28 + u.daylight.value * 0.72);
     this.water.material.uniforms.sunDirection.value.copy(u.direction.value);
   }
-  render() {
-    if (document.hidden) return;
+  render(prewarm = false) {
+    if (document.hidden && !prewarm) return;
     renderBudget.sample(
       performance.now(),
       !this.entered || this.orbitalActive || this.waterMotion.push.pass.enabled,
-    );
-    const finishProfile = profileFrame(
-      this.renderer,
-      `${this.page}:surface`,
     );
     this.clock.update();
     const delta = Math.min(this.clock.getDelta(), 0.05);
@@ -483,7 +451,6 @@ export class PortfolioScene {
       this.timeCheck = 0;
     }
     this.day.update(delta, this.reduced);
-    this.applyDayLighting();
     const night = this.day.uniforms.night.value > 0.45;
     if (night !== this.nightUI) {
       document.body.classList.toggle("night-ocean", night);
@@ -494,16 +461,24 @@ export class PortfolioScene {
     this.waterMotion.update(delta, this.reduced);
     const t = this.waterMotion.time;
     const motion = this.reduced ? 0 : 1;
+    this.smoothPointer.lerp(this.pointer, 1 - Math.exp(-4 * delta));
+    // Keep the animation clocks advancing under the opaque welcome screen.
+    // Meshes, reflections and postprocessing only need one prepared frame.
+    if (!this.entered && !prewarm) {
+      if (this.page === "work") this.underwater.visitors.update(delta * motion);
+      if (this.page === "gallery") this.photoGallery.advanceOrbit(delta, motion);
+      return;
+    }
+    const finishProfile = profileFrame(this.renderer, `${this.page}:surface`);
+    this.applyDayLighting();
     this.water.material.uniforms.time.value = t * 0.45;
     if (this.ocean.group.visible) this.ocean.update(t, motion);
-    this.particles.rotation.y = t * 0.009 * motion;
-    this.smoothPointer.lerp(this.pointer, 1 - Math.exp(-4 * delta));
     const bubblesActive =
       this.page === "work" &&
       this.entered &&
       !this.reduced &&
       !document.body.classList.contains("menu-open") &&
-      !document.querySelector("dialog[open]") &&
+      !this.dialog.open &&
       !this.waterMotion.push.pass.enabled;
     this.underwater.bubbles.setActive(bubblesActive);
     if (this.underwater.group.visible)
@@ -533,7 +508,7 @@ export class PortfolioScene {
         this.entered &&
         !this.dragging &&
         !document.body.classList.contains("menu-open") &&
-        !document.querySelector("dialog[open]") &&
+        !this.dialog.open &&
         !this.orbitalActive &&
         !this.waterMotion.push.pass.enabled;
       this.photoGallery.update(t, this.camera, motion, this.dragOffset, delta);

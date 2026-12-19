@@ -39,6 +39,21 @@ timeline.totalTime(timeline.duration(), false);
 assert.equal(list.filterFlight.value, 0);
 assert.equal(list.current, 0);
 assert(!list.filtering);
+// While the gallery return is settling, rapid category changes queue only the last one.
+Object.assign(list, {ready: true, enabled: true, media: {matches: false}});
+list.prepareRouteEntry();
+timeline = list.enterForRoute().pause();
+let selected = "All";
+list.switchCards(() => { selected = "Tools"; });
+list.switchCards(() => { selected = "Docs"; });
+timeline.totalTime(timeline.duration(), false);
+assert.equal(selected, "All");
+assert(list.filtering);
+const queued = list.filterTimeline.pause();
+queued.totalTime(queued.duration(), false);
+assert.equal(selected, "Docs");
+assert(!list.filtering);
+assert.equal(list.pendingCards, null);
 // Cancelling an ordinary list exit must never start a stale orbital flight.
 let flights = 0;
 list.current = 1100;

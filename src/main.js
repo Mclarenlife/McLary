@@ -26,6 +26,7 @@ let soundOn = false;
 let galleryMotion;
 let workSurface;
 let galleryParking;
+let sailEmailLink;
 const projectCardPool = new Map();
 const galleryEntry = { value: 0 };
 let navigation;
@@ -75,6 +76,7 @@ function showPage(updateScene = true) {
   }
   window.scrollTo(0, 0);
   const route = page();
+  sailEmailLink = null;
   const main = document.querySelector("main");
   main.className = "page " + route;
   document.body.classList.toggle("work-view", route === "work");
@@ -110,6 +112,7 @@ function showPage(updateScene = true) {
         ? `<button class="pill outline" id="copy-email">Copy email ${arrowUp}</button>`
         : "") +
       `<a class="contact-back" href="/">Back to Index ${arrowUp}</a></div></section>`;
+    sailEmailLink = main.querySelector(".sail-email-link");
     if (!scene || sceneUnavailable) main.classList.add("contact-fallback");
   } else if (route === "gallery") {
     main.innerHTML = `<div class="play-title"><p class="eyebrow">PHOTOGRAPHY</p><h1>Photo gallery.</h1></div><div class="play-controls"><p class="place-status" role="status">中国 · 从这里开始</p><div class="filters" aria-label="拍摄地点">${places.map((p) => `<button data-place="${p.id}" aria-pressed="${p.id === "all"}">${p.name}</button>`).join("")}</div></div><div class="photo-access" aria-label="摄影相框">${photographs.map((p) => `<button data-photo="${p.id}">${p.title}</button>`).join("")}</div>`;
@@ -173,7 +176,6 @@ function navigate(path) {
           showPage(false);
           if (nextPage === "work") galleryMotion?.prepareRouteEntry();
           scene?.setPage(nextPage, true);
-          scene?.render();
         },
         () => {
           if (scene) scene.orbitalActive = false;
@@ -533,7 +535,7 @@ shell();
 bindWorkRegistration(document.querySelector("footer.bottom"), () => ({
   visible: entered && page() === "work" && !menuOpen && !navigation?.isActive(),
   motion: galleryMotion,
-  stage: workSurface?.querySelector(".work-stage"),
+  stage: galleryMotion?.stage,
 }));
 timeControl = bindTimeControl(
   (mode) => scene?.setTimeMode(mode),
@@ -575,7 +577,7 @@ async function start() {
     scene.setPage(page());
     scene.onPhotoSelect = openPhoto;
     scene.onContactFrame = (bounds, reveal) => {
-      const link = document.querySelector(".sail-email-link");
+      const link = sailEmailLink;
       if (!link) return;
       link.style.transform = `translate3d(${bounds.x}px,${bounds.y}px,0)`;
       link.style.width = `${bounds.width}px`;
@@ -615,12 +617,21 @@ async function start() {
   prepareAudio();
   await Promise.all([
     audioPrepared,
-    startupProgress.run("transition", () =>
-      scene ? orbital.prepare(scene) : undefined,
-    ),
+    startupProgress
+      .run("transition", () => scene ? orbital.prepare(scene) : undefined)
+      .catch((error) => {
+        orbital.unavailable = true;
+        console.warn("Flight unavailable; using direct navigation", error);
+      }),
   ]);
   experienceReady = true;
   clearInterval(progressTimer);
+  // Compile the post-processing passes too, before the welcome overlay fades.
+  try {
+    scene?.render(true);
+  } catch (error) {
+    console.warn("Initial frame unavailable; retrying on entry", error);
+  }
   const report = startupProgress.finish();
   // Local diagnostics: no telemetry upload. Resource durations include network/cache;
   // stage durations also include decode, texture upload and GPU preparation.

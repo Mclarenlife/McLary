@@ -199,7 +199,7 @@ export class WaterMotion {
   disturb(clientX, clientY, strong = false) {
     const x = clientX / innerWidth;
     const y = 1 - clientY / innerHeight;
-    const distance = this.lastPoint.distanceTo(new THREE.Vector2(x, y));
+    const distance = Math.hypot(this.lastPoint.x - x, this.lastPoint.y - y);
     if (!strong && (this.time - this.lastInput < 0.14 || distance < 0.012))
       return;
     this.lastInput = this.time;

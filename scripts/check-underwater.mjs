@@ -7,11 +7,14 @@ globalThis.innerWidth = 1239;
 globalThis.innerHeight = 950;
 globalThis.devicePixelRatio = 2;
 const gradient = { addColorStop() {} };
+let clears = 0;
 const context = new Proxy(
   {},
   {
-    get: (_, key) =>
-      key === "createRadialGradient" ? () => gradient : () => {},
+    get: (_, key) => {
+      if (key === "clearRect") return () => clears++;
+      return key === "createRadialGradient" ? () => gradient : () => {};
+    },
   },
 );
 globalThis.document = {
@@ -40,6 +43,10 @@ assert.equal(
   0,
   "All bubbles must expire after input stops",
 );
+const afterExpiry = clears;
+assert(afterExpiry > 0);
+scene.bubbles.update(0.05);
+assert.equal(clears, afterExpiry, "An empty trail does not clear the viewport again");
 scene.bubbles.emit(500, 500, 200);
 scene.setActive(false);
 assert.equal(
